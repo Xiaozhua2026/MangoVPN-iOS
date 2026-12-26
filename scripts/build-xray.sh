@@ -30,6 +30,8 @@ fi
 gomobile init
 
 cd "$WORK"
+# newer gomobile requires golang.org/x/mobile in the module graph
+go get -tool golang.org/x/mobile/cmd/gobind@latest
 rm -rf "$ROOT/Frameworks/XrayCore.xcframework"
 gomobile bind -v -target=ios -o "$ROOT/Frameworks/XrayCore.xcframework" ./mobile
 
