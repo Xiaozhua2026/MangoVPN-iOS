@@ -1,0 +1,8 @@
+name: Probe Mac26
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: macos-26
+    steps:
+      - run: sw_vers && echo mac26-ok
