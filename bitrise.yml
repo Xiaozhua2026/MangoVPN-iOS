@@ -1,0 +1,56 @@
+format_version: '11'
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: other
+
+workflows:
+  build_unsigned_ipa:
+    steps:
+      - git-clone@8: {}
+      - script@1:
+          title: Build XrayCore and unsigned IPA
+          inputs:
+            - content: |
+                #!/usr/bin/env bash
+                set -euo pipefail
+                cd "$BITRISE_SOURCE_DIR"
+
+                if ! command -v go >/dev/null 2>&1; then
+                  brew install go
+                fi
+                go version
+
+                bash scripts/build-xray.sh
+                brew install xcodegen ldid
+
+                printf 'DEVELOPMENT_TEAM = \nCODE_SIGN_STYLE = Manual\nCODE_SIGN_IDENTITY = -\nPROVISIONING_PROFILE_SPECIFIER = \n' > Config/App.xcconfig
+                printf 'DEVELOPMENT_TEAM = \nCODE_SIGN_STYLE = Manual\nCODE_SIGN_IDENTITY = -\nPROVISIONING_PROFILE_SPECIFIER = \n' > Config/Tunnel.xcconfig
+                xcodegen generate
+
+                ARCHIVE="$BITRISE_TEMP_DIR/MangoVPN.xcarchive"
+                xcodebuild -project MangoVPN.xcodeproj \
+                  -scheme MangoVPN \
+                  -configuration Release \
+                  -destination 'generic/platform=iOS' \
+                  -archivePath "$ARCHIVE" \
+                  CODE_SIGN_IDENTITY="-" \
+                  CODE_SIGNING_REQUIRED=NO \
+                  CODE_SIGNING_ALLOWED=YES \
+                  archive
+
+                APP="$ARCHIVE/Products/Applications/MangoVPN.app"
+                test -d "$APP" || { echo "archive product missing"; exit 1; }
+                EXT="$APP/PlugIns/PacketTunnel.appex"
+                if [ -d "$EXT" ]; then
+                  ldid -S"$PWD/Config/Tunnel.entitlements" "$EXT/PacketTunnel"
+                fi
+                ldid -S "$APP/MangoVPN"
+
+                mkdir -p "$BITRISE_DEPLOY_DIR/Payload"
+                cp -R "$APP" "$BITRISE_DEPLOY_DIR/Payload/"
+                (cd "$BITRISE_DEPLOY_DIR" && zip -qry "$BITRISE_DEPLOY_DIR/MangoVPN-unsigned.ipa" Payload)
+                envman add --key BITRISE_IPA_PATH --value "$BITRISE_DEPLOY_DIR/MangoVPN-unsigned.ipa"
+                ls -la "$BITRISE_DEPLOY_DIR"
+      - deploy-to-bitrise-io@2:
+          inputs:
+            - deploy_path: "$BITRISE_IPA_PATH"
+            - is_enable_public_page: 'false'
