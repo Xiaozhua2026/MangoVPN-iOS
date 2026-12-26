@@ -1,0 +1,9 @@
+build/
+.build/
+Payload/
+MangoVPN.xcodeproj/
+Frameworks/XrayCore.xcframework/
+*.ipa
+*.log
+*.xcuserstate
+.DS_Store
