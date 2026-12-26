@@ -116,7 +116,7 @@ final class TunnelManager: ObservableObject {
     /// ask the extension for its live state (state / remaining / host)
     func pollProvider() {
         guard let s = manager?.connection as? NETunnelProviderSession else { return }
-        s.sendProviderMessage(Data()) { [weak self] data in
+        try? s.sendProviderMessage(Data()) { [weak self] data in
             guard let data = data,
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
             Task { @MainActor in
