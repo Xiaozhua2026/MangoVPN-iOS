@@ -85,10 +85,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func startCore(with s: MangoSession) async throws {
         guard let lease = s.lease else { throw MangoError.badResponse("no lease") }
-        try MobileSetMangoProof(s.host, s.tokenHashHex, s.sessionKey.rawRepresentation, s.offsetMs)
+        MobileSetMangoProof(s.host, s.tokenHashHex, s.sessionKey.rawRepresentation, s.offsetMs, nil)
         core?.stop()
         core = nil
-        core = try MobileStartCore(XrayConfig.tun(on: lease, host: s.host))
+        core = MobileStartCore(XrayConfig.tun(on: lease, host: s.host), nil)
     }
 
     // MARK: - Probe / confirm
