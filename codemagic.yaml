@@ -1,0 +1,52 @@
+workflows:
+  unsigned-ipa:
+    name: Build unsigned IPA
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    scripts:
+      - name: Install Go and build XrayCore
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          if ! command -v go >/dev/null 2>&1; then
+            brew install go
+          else
+            brew upgrade go || true
+          fi
+          go version
+          bash scripts/build-xray.sh
+      - name: Install tools and generate Xcode project
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          brew install xcodegen ldid
+          printf 'DEVELOPMENT_TEAM = \nCODE_SIGN_STYLE = Manual\nCODE_SIGN_IDENTITY = -\nPROVISIONING_PROFILE_SPECIFIER = \n' > Config/App.xcconfig
+          printf 'DEVELOPMENT_TEAM = \nCODE_SIGN_STYLE = Manual\nCODE_SIGN_IDENTITY = -\nPROVISIONING_PROFILE_SPECIFIER = \n' > Config/Tunnel.xcconfig
+          xcodegen generate
+      - name: Archive and pack pseudo-signed IPA
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          ARCHIVE="$CM_BUILD_DIR/build/MangoVPN.xcarchive"
+          xcodebuild -project MangoVPN.xcodeproj \
+            -scheme MangoVPN \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$ARCHIVE" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            archive
+          APP="$ARCHIVE/Products/Applications/MangoVPN.app"
+          test -d "$APP" || { echo "archive product missing"; exit 1; }
+          EXT="$APP/PlugIns/PacketTunnel.appex"
+          if [ -d "$EXT" ]; then
+            ldid -S"$CM_BUILD_DIR/Config/Tunnel.entitlements" "$EXT/PacketTunnel"
+          fi
+          ldid -S "$APP/MangoVPN"
+          mkdir -p "$CM_BUILD_DIR/output/Payload"
+          cp -R "$APP" "$CM_BUILD_DIR/output/Payload/"
+          (cd "$CM_BUILD_DIR/output" && zip -qry "$CM_BUILD_DIR/output/MangoVPN-unsigned.ipa" Payload)
+          ls -la "$CM_BUILD_DIR/output"
+    artifacts:
+      - output/*.ipa
